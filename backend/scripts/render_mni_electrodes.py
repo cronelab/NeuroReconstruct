@@ -676,9 +676,10 @@ def render_build_video(patients, surface, out_path, theme_name="light",
 
     center, extent = _brain_frame(surface)
     distance = float(extent.max()) * 2.45
-    az0 = 145.0                                  # left-anterior oblique, sweep centre
-    sweep = 50.0                                 # placement: az0 + 50 -> az0 - 50
+    az0 = 90.0                                   # anterior (midline) view, sweep centre
+    sweep = 50.0                                 # placement: 50 deg left -> 50 deg right
     el_build = 22.0
+    tilt = 10.0                                  # +/- elevation swing during the turn
 
     W, H = size[0] * supersample, size[1] * supersample
     p = pv.Plotter(off_screen=True, window_size=[W, H])
@@ -736,7 +737,7 @@ def render_build_video(patients, surface, out_path, theme_name="light",
                 f = (t - t_build_end) / rotate_s
                 e = 0.5 - 0.5 * math.cos(math.pi * f)
                 az = az0 - sweep + 360.0 * e
-                el = el_build + 32.0 * math.sin(2 * math.pi * e)
+                el = el_build + tilt * math.sin(2 * math.pi * e)
             else:
                 az, el = az0 - sweep + 360.0, el_build
             toward = _orbit(p, center, distance, az, el)
