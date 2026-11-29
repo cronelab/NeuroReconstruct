@@ -680,6 +680,8 @@ def render_build_video(patients, surface, out_path, theme_name="light",
     sweep = 50.0                                 # placement: 50 deg left -> 50 deg right
     el_build = 22.0
     tilt = 10.0                                  # +/- elevation swing during the turn
+    # the turn runs from 50 deg right, once round, on to 50 deg left (460 deg)
+    turn = 360.0 + 2.0 * sweep
 
     W, H = size[0] * supersample, size[1] * supersample
     p = pv.Plotter(off_screen=True, window_size=[W, H])
@@ -736,10 +738,10 @@ def render_build_video(patients, surface, out_path, theme_name="light",
             elif t < t_rot_end:
                 f = (t - t_build_end) / rotate_s
                 e = 0.5 - 0.5 * math.cos(math.pi * f)
-                az = az0 - sweep + 360.0 * e
+                az = az0 - sweep + turn * e
                 el = el_build + tilt * math.sin(2 * math.pi * e)
             else:
-                az, el = az0 - sweep + 360.0, el_build
+                az, el = az0 - sweep + turn, el_build
             toward = _orbit(p, center, distance, az, el)
             half = _half_depth(toward, extent)
             for layer in layers[:added]:
