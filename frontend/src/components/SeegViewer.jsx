@@ -70,8 +70,11 @@ const DEFAULT_WINDOW = {
 // Client-side cache of fully-computed trial-averaged results (activation map + raw
 // voltages), so flipping band / alignment / baseline / window back to a setting
 // already viewed loads instantly — no server round-trip and no two-phase fetch flash.
-// Keyed including recId (a fresh id per upload makes invalidation trivial); LRU-capped
-// to bound memory. Complements the backend result + envelope caches.
+// Keyed on recId AND the recording's uploaded_at: re-uploading a file with the same name
+// replaces the file but KEEPS its row id (the backend dedups by filename/hash), so the id
+// alone would keep serving results computed from the old file. uploaded_at changes on
+// every upload, so a replaced recording misses and is recomputed. LRU-capped to bound
+// memory. Complements the backend result + envelope caches (keyed on the stored file).
 // Everything phase 2 fills in. Removing exactly these leaves a map-only result, the
 // same shape phase 1 returns -- which is what lets a held map stand in for one.
 const TRACE_FIELDS = ['trace_times', 'raw', 'raw_min', 'raw_max', 'raw_filtered',
@@ -84,8 +87,8 @@ const stripTrace = (a) => {
 
 const RESULT_CACHE = new Map();
 const RESULT_CACHE_MAX = 24;
-const cacheKey = (recId, p) => [
-  recId, p.mode, p.band, p.align, p.filter_raw,
+const cacheKey = (recId, recVersion, p) => [
+  recId, recVersion, p.mode, p.band, p.align, p.filter_raw,
   p.window_ms?.[0], p.window_ms?.[1], p.baseline_ms?.[0], p.baseline_ms?.[1],
 ].join('|');
 function cacheGet(key) {
@@ -252,8 +255,11 @@ export default function SeegViewer({ reconId, onBack }) {
   // The map does not depend on which trace the panel draws -- it is always built from
   // the band envelope -- so everything here except filter_raw decides it. Toggling
   // raw <-> filtered would otherwise re-fetch a byte-identical 9 MB matrix.
-  const mapKey = JSON.stringify([reconId, seegRecordingId, seegBand, seegMode, seegAlign,
-                                 seegPre, seegPost, seegBaseStart, seegBaseEnd]);
+  // Which upload of the selected recording this is (see RESULT_CACHE). Null until the
+  // recording list has it; results computed then are shown but not cached.
+  const recVersion = seegRecordings.find((r) => r.id === seegRecordingId)?.uploaded_at ?? null;
+  const mapKey = JSON.stringify([reconId, seegRecordingId, recVersion, seegBand, seegMode,
+                                 seegAlign, seegPre, seegPost, seegBaseStart, seegBaseEnd]);
   useEffect(() => {
     if (!reconId || !seegRecordingId) return undefined;
     const seq = ++reqSeqRef.current;
@@ -269,7 +275,8 @@ export default function SeegViewer({ reconId, onBack }) {
 
     // Cache hit: revisiting a computed setting loads instantly (full result, raw
     // included) with no fetch. Only trial-mode results are cached (see RESULT_CACHE).
-    const key = seegMode === 'trial' ? cacheKey(seegRecordingId, params) : null;
+    const key = seegMode === 'trial' && recVersion
+      ? cacheKey(seegRecordingId, recVersion, params) : null;
     if (key) {
       const cached = cacheGet(key);
       if (cached) {
@@ -330,8 +337,8 @@ export default function SeegViewer({ reconId, onBack }) {
         setComputing(false);
       });
     return undefined;
-  }, [reconId, seegRecordingId, seegBand, filterRaw, seegMode, seegAlign, seegPre, seegPost,
-      seegBaseStart, seegBaseEnd, mapKey]);
+  }, [reconId, seegRecordingId, recVersion, seegBand, filterRaw, seegMode, seegAlign, seegPre,
+      seegPost, seegBaseStart, seegBaseEnd, mapKey]);
 
   // ── Trace detail for the visible window ───────────────────────────────────────
   // Only worth asking for when the whole-session trace came back below the signal's own
